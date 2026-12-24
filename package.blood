@@ -3,8 +3,12 @@ Package {
     version: "0.1.0"
     entry: "vena.main"
     ffi: Ffi {
-        symbols: ["AXIsProcessTrusted"]
-        macos: Link { frameworks: ["ApplicationServices"] }
+        symbols: [
+            "AXIsProcessTrusted",
+            "NSRunningApplication", "NSString", "runningApplicationsWithBundleIdentifier:", "stringWithUTF8String:", "count",
+            "objc_autoreleasePoolPush", "objc_autoreleasePoolPop"
+        ]
+        macos: Link { frameworks: ["AppKit", "ApplicationServices"] }
     }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
