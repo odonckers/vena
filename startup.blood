@@ -9,6 +9,11 @@ extern service Mac {
     fn pop_pool(pool: Obj) = "objc_autoreleasePoolPop"
     @objc_class("NSString") fn string_class() -> Obj
     @objc("stringWithUTF8String:") fn string(cls: Obj, text: std.ffi.CStr) -> Obj
+    @objc_class("NSNumber") fn number_class() -> Obj
+    @objc("numberWithBool:") fn boolean(cls: Obj, value: u8) -> Obj
+    @objc_class("NSDictionary") fn dictionary_class() -> Obj
+    @objc("dictionaryWithObject:forKey:") fn dictionary(cls: Obj, value: Obj, key: Obj) -> Obj
+    fn trusted_with_options(options: Obj) -> u8 = "AXIsProcessTrustedWithOptions"
     @objc_class("NSRunningApplication") fn app_class() -> Obj
     @objc("runningApplicationsWithBundleIdentifier:") fn apps(cls: Obj, bundle: Obj) -> Obj
     @objc("count") fn count(apps: Obj) -> u64
@@ -23,12 +28,27 @@ priv fn startup_status(spaceman: bool, trusted: bool) -> Startup {
     .Ready
 }
 
-fn startup() -> Startup needs { Mac, Accessibility } {
+fn requests_accessibility(args: Vec<str>) -> bool {
+    args.len() == 1 && args[0] == "--request-accessibility"
+}
+
+fn startup(prompt: bool) -> Startup needs { Mac, Accessibility, std.sys.Stdio } {
     let pool = Mac.push_pool()
     defer Mac.pop_pool(pool)
     let bundle = Mac.string(Mac.string_class(), c"anomaly.spaceman")
     let apps = Mac.apps(Mac.app_class(), bundle)
-    startup_status(Mac.count(apps) > 0, Accessibility.trusted() != 0)
+    let trusted = if prompt {
+        let key = Mac.string(Mac.string_class(), c"AXTrustedCheckOptionPrompt")
+        let yes = Mac.boolean(Mac.number_class(), 1)
+        Mac.trusted_with_options(Mac.dictionary(Mac.dictionary_class(), yes, key))
+    } else {
+        Accessibility.trusted()
+    }
+    if prompt {
+        let access = if trusted != 0 { "granted" } else { "not granted" }
+        std.sys.Stdio.write_out("Accessibility access at request time: $access\n") ?? ()
+    }
+    startup_status(Mac.count(apps) > 0, trusted != 0)
 }
 
 test "a running Spaceman takes precedence over Accessibility trust" {
@@ -36,4 +56,11 @@ test "a running Spaceman takes precedence over Accessibility trust" {
     assert startup_status(true, false) == .SpacemanRunning
     assert startup_status(false, false) == .AccessibilityNeeded
     assert startup_status(false, true) == .Ready
+}
+
+test "only an explicit launch flag requests Accessibility" {
+    assert !requests_accessibility([])
+    assert !requests_accessibility(["--request"])
+    assert requests_accessibility(["--request-accessibility"])
+    assert !requests_accessibility(["other", "--request-accessibility"])
 }

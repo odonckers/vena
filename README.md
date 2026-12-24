@@ -12,7 +12,7 @@ blood test
 blood run
 ```
 
-This build uses Blood's native `ui` and `ui.app` packages. At launch, Vena checks for the running Spaceman app and reads Accessibility trust without requesting permission. The Spaceman warning takes priority even when access is granted. Relaunch Vena to refresh the status. The preview never enumerates or moves desktop windows.
+This build uses Blood's native `ui` and `ui.app` packages. By default, Vena checks for the running Spaceman app and reads Accessibility trust without requesting permission. The Spaceman warning takes priority even when access is granted. Relaunch Vena to refresh the status. The preview never enumerates or moves desktop windows.
 
 Choose **Cycle focus**, **Grow**, then **Switch tab**. The second tile should keep focus and its 370-point width as Window 2 becomes Window 3. **Flip axis** starts an equal vertical split. **Shrink** reduces the focused tile by 50 points. **Reset** restores the original two columns. The sample display is fixed at 648 × 348 points.
 
@@ -37,11 +37,21 @@ open build/Vena.app
 
 The ad hoc signature is for local testing. The lockfile pins the official Blood packages. Blood 0.0.22 has no formatter.
 
+## Request Accessibility access
+
+To ask macOS for access for the local app, launch it with the explicit flag.
+
+```sh
+open -n build/Vena.app --args --request-accessibility
+```
+
+Approve Vena in System Settings under Privacy & Security → Accessibility, then relaunch it to refresh the status. The preview stays read-only even after approval.
+
 ## Implementation
 
 - `layout.blood` owns the two logical slots, their current window bindings and split geometry. It rejects stale and duplicate replacement IDs. Identifying a real tab change from macOS events is still pending.
 - `main.blood` handles the preview controls, renders planned sizes and displays the startup status. All window IDs are synthetic.
-- `startup.blood` queries `NSRunningApplication` for the `anomaly.spaceman` bundle and calls `AXIsProcessTrusted` through Blood FFI. This snapshot does not detect standalone agents or other window managers.
+- `startup.blood` queries `NSRunningApplication` for the `anomaly.spaceman` bundle and checks Accessibility trust through Blood FFI. This snapshot does not detect standalone agents or other window managers.
 
 ## Replay two-window arrangement
 
