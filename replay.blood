@@ -1,0 +1,40 @@
+namespace vena.replay
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 1 || (args.len() == 1 && args[0] != "conflict" && args[0] != "refuse") {
+            std.sys.Stdio.write_out("Usage: blood run vena.replay.main -- [conflict|refuse]\n") ?? ()
+            return 2
+        }
+        let a = vena.sample_arrangement() catch { std.NotFound {} => return 1 }
+        let now = vena.sample_pair(1)
+        loop {
+            match vena.advance(mut a, now) {
+                .SetFrame { id, frame } => {
+                    std.sys.Stdio.write_out("Simulated request for window $id at ${frame.x},${frame.y} size ${frame.width}x${frame.height}\n") ?? ()
+                    if id == now.first_id {
+                        now.frames.first = frame
+                        if args.len() == 1 && args[0] == "conflict" { now.eligibility = .Conflict }
+                    } else if args.len() == 0 {
+                        now.frames.second = frame
+                    }
+                    now.sequence += 1
+                }
+                .Applied => {
+                    std.sys.Stdio.write_out("Both frames verified.\n") ?? ()
+                    return 0
+                }
+                .Restored => {
+                    std.sys.Stdio.write_out("Second move refused. Original frames restored.\n") ?? ()
+                    return 0
+                }
+                .Interrupted => {
+                    std.sys.Stdio.write_out("Interrupted. No further moves.\n") ?? ()
+                    return 1
+                }
+                .Refused => return 1
+            }
+        }
+    }
+}

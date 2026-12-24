@@ -1,0 +1,196 @@
+namespace vena
+
+@derive(Copy, Eq)
+enum Eligibility { Eligible, Conflict, PermissionDenied, Ineligible }
+
+struct Observation {
+    sequence: u64
+    eligibility: Eligibility
+    first_id: u64
+    second_id: u64
+    area: Frame
+    frames: Split
+}
+
+@derive(Copy)
+enum Phase { Confirm, VerifyFirst, VerifySecond, VerifyRestore, Finished }
+
+struct Arrangement {
+    original: Observation
+    target: Split
+    last_sequence: u64
+    phase: Phase = .Confirm
+}
+
+@derive(Copy, Eq)
+enum Step {
+    SetFrame { id: u64, frame: Frame }
+    Applied
+    Refused
+    Restored
+    Interrupted
+}
+
+fn arrange(s: Workspace, move original: Observation, gap: i64, minimum: i64) -> Option<Arrangement> {
+    if original.eligibility != .Eligible || original.first_id != s.first_window ||
+        original.second_id != s.second_window || s.first_window == 0 ||
+        s.second_window == 0 || s.first_window == s.second_window {
+        return .None
+    }
+    let .Some(target) = plan(s, original.area, gap, minimum) else { return .None }
+    let sequence = original.sequence
+    .Some(Arrangement { original: move original, target: target, last_sequence: sequence })
+}
+
+fn advance(mut a: Arrangement, now: Observation) -> Step {
+    let phase = a.phase
+    a.phase = .Finished
+    if now.sequence <= a.last_sequence || now.eligibility != .Eligible ||
+        now.first_id != a.original.first_id || now.second_id != a.original.second_id ||
+        now.area != a.original.area {
+        return if phase is .Confirm { .Refused } else { .Interrupted }
+    }
+    a.last_sequence = now.sequence
+    let before = a.original.frames
+    match phase {
+        .Confirm => {
+            if now.frames != before { return .Refused }
+            if before.first != a.target.first {
+                a.phase = .VerifyFirst
+                return .SetFrame { id: now.first_id, frame: a.target.first }
+            }
+        }
+        .VerifyFirst => {
+            if now.frames.first != a.target.first || now.frames.second != before.second {
+                return .Interrupted
+            }
+        }
+        .VerifySecond => {
+            if now.frames == a.target { return .Applied }
+            if now.frames.first == a.target.first && before.first != a.target.first &&
+                now.frames.second == before.second {
+                a.phase = .VerifyRestore
+                return .SetFrame { id: now.first_id, frame: before.first }
+            }
+            return .Interrupted
+        }
+        .VerifyRestore => return if now.frames == before { .Restored } else { .Interrupted }
+        .Finished => return .Interrupted
+    }
+    if now.frames == a.target { return .Applied }
+    a.phase = .VerifySecond
+    .SetFrame { id: now.second_id, frame: a.target.second }
+}
+
+pub fn sample_pair(sequence: u64) -> Observation {
+    Observation {
+        sequence: sequence
+        eligibility: .Eligible
+        first_id: 7
+        second_id: 9
+        area: Frame { width: 808, height: 600 }
+        frames: Split {
+            first: Frame { width: 300, height: 400 }
+            second: Frame { x: 450, width: 300, height: 400 }
+        }
+    }
+}
+
+pub fn sample_arrangement() -> Arrangement fails { std.NotFound } {
+    let s = Workspace { first_window: 7, second_window: 9 }
+    let .Some(a) = arrange(s, sample_pair(0), 8, 80) else { fail std.NotFound {} }
+    move a
+}
+
+test "both observed frames must match before arrangement succeeds" {
+    let a = sample_arrangement()?
+    let now = sample_pair(1)
+    let left = Frame { width: 400, height: 600 }
+    let right = Frame { x: 408, width: 400, height: 600 }
+    assert advance(mut a, now) == .SetFrame { id: 7, frame: left }
+    now.sequence += 1
+    now.frames.first = left
+    assert advance(mut a, now) == .SetFrame { id: 9, frame: right }
+    now.sequence += 1
+    now.frames.second = right
+    assert advance(mut a, now) == .Applied
+    now.sequence += 1
+    assert advance(mut a, now) == .Interrupted
+}
+
+test "refuse a stale or changed preview before issuing a frame change" {
+    let a = sample_arrangement()?
+    assert advance(mut a, sample_pair(0)) == .Refused
+    let b = sample_arrangement()?
+    let now = sample_pair(1)
+    now.frames.first.x += 1
+    assert advance(mut b, now) == .Refused
+    let c = sample_arrangement()?
+    now = sample_pair(1)
+    now.first_id = 8
+    assert advance(mut c, now) == .Refused
+}
+
+test "a conflict or missing permission blocks initial and subsequent writes" {
+    for reason in [Eligibility.Conflict, Eligibility.PermissionDenied, Eligibility.Ineligible] {
+        let a = sample_arrangement()?
+        let now = sample_pair(1)
+        now.eligibility = reason
+        assert advance(mut a, now) == .Refused
+        let b = sample_arrangement()?
+        assert advance(mut b, sample_pair(1)) is .SetFrame { .. }
+        now.sequence += 1
+        now.frames.first = b.target.first
+        assert advance(mut b, now) == .Interrupted
+    }
+}
+
+test "second window refuses the move and the first is restored and verified" {
+    let a = sample_arrangement()?
+    let now = sample_pair(1)
+    let original = now.frames.first
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    now.frames.first = a.target.first
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    assert advance(mut a, now) == .SetFrame { id: 7, frame: original }
+    now.sequence += 1
+    now.frames.first = original
+    assert advance(mut a, now) == .Restored
+}
+
+test "leave changed windows alone if rollback would overwrite a newer move" {
+    let a = sample_arrangement()?
+    let now = sample_pair(1)
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    now.frames.first = a.target.first
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    now.frames.first.x += 1
+    assert advance(mut a, now) == .Interrupted
+}
+
+test "preview requires two distinct matching window bindings" {
+    let s = Workspace { first_window: 7, second_window: 9 }
+    let wrong = sample_pair(0)
+    wrong.second_id = 10
+    assert arrange(s, move wrong, 8, 80) is .None
+    let duplicate = sample_pair(0)
+    duplicate.second_id = 7
+    s.second_window = 7
+    assert arrange(s, move duplicate, 8, 80) is .None
+}
+
+test "conflict prevents rollback after the second move fails" {
+    let a = sample_arrangement()?
+    let now = sample_pair(1)
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    now.frames.first = a.target.first
+    assert advance(mut a, now) is .SetFrame { .. }
+    now.sequence += 1
+    now.eligibility = .Conflict
+    assert advance(mut a, now) == .Interrupted
+}
