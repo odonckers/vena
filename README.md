@@ -18,9 +18,19 @@ Choose **Cycle focus**, **Grow**, then **Switch tab**. The second tile should ke
 
 ## Inspect the focused app
 
-Run `blood run vena.inspect.main` to count candidate windows in the focused app. The probe reads no titles and changes no permissions or frames. It counts standard, unminimized windows whose position and size are both writable. This is a preliminary filter. Passing it does not authorize arrangement.
+Use the same signed app that received Accessibility access. This command keeps the current app in front, writes the count to a file and exits without opening the preview or requesting permission.
 
-Exit 0 reports a count, including zero. Exit 2 means the process lacks Accessibility access. Exit 3 means the focused app or its windows were unavailable.
+```sh
+log=$(mktemp)
+open -g -n -W --stdout "$log" build/Vena.app --args --inspect
+cat "$log"
+```
+
+Pass only `--inspect`. Combining it with `--request-accessibility` opens the regular preview instead. The standalone `blood run vena.inspect.main` entry point runs the same probe under a separate executable identity.
+
+The probe reads no titles and changes no permissions or frames. It counts standard, unminimized windows whose position and size are both writable. This is a preliminary filter. Passing it does not authorize arrangement.
+
+The probe's exit code is separate from the exit code of `open`. Exit 0 reports a count, including zero. Exit 2 means the process lacks Accessibility access. Exit 3 means the focused app or its windows were unavailable.
 
 ## Build a local macOS app
 
@@ -31,11 +41,11 @@ blood build
 mkdir -p build/Vena.app/Contents/MacOS
 cp Info.plist build/Vena.app/Contents/
 cp vena build/Vena.app/Contents/MacOS/
-codesign --force --sign - build/Vena.app
+codesign --force --sign "Apple Development" build/Vena.app
 open build/Vena.app
 ```
 
-The ad hoc signature is for local testing. The lockfile pins the official Blood packages. Blood 0.0.22 has no formatter.
+Use the same Apple Development identity across rebuilds. If you have several, choose one from `security find-identity -v -p codesigning` and replace `"Apple Development"` with its certificate hash. For preview-only builds without a certificate, use `-` for ad hoc signing. Rebuilding an ad hoc app can invalidate its Accessibility grant even when the switch stays on. The lockfile pins the official Blood packages. Blood 0.0.22 has no formatter.
 
 ## Request Accessibility access
 
@@ -45,7 +55,7 @@ To ask macOS for access for the local app, launch it with the explicit flag.
 open -n build/Vena.app --args --request-accessibility
 ```
 
-Approve Vena in System Settings under Privacy & Security → Accessibility, then relaunch it to refresh the status. The preview stays read-only even after approval.
+Approve Vena in System Settings under Privacy & Security → Device Control and Data Access (Accessibility on earlier macOS versions), then relaunch it to refresh the status. The preview stays read-only even after approval.
 
 ## Implementation
 
