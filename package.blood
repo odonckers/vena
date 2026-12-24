@@ -4,11 +4,14 @@ Package {
     entry: "vena.main"
     ffi: Ffi {
         symbols: [
-            "AXIsProcessTrusted",
+            "AXIsProcessTrusted", "AXUIElementCreateSystemWide", "AXUIElementCopyAttributeValue",
+            "AXUIElementIsAttributeSettable", "AXUIElementGetTypeID", "CFStringCreateWithCString",
+            "CFGetTypeID", "CFArrayGetTypeID", "CFArrayGetCount", "CFArrayGetValueAtIndex",
+            "CFBooleanGetTypeID", "CFBooleanGetValue", "CFEqual", "CFRelease",
             "NSRunningApplication", "NSString", "runningApplicationsWithBundleIdentifier:", "stringWithUTF8String:", "count",
             "objc_autoreleasePoolPush", "objc_autoreleasePoolPop"
         ]
-        macos: Link { frameworks: ["AppKit", "ApplicationServices"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreFoundation"] }
     }
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }

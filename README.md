@@ -12,9 +12,15 @@ blood test
 blood run
 ```
 
-This build uses Blood's native `ui` and `ui.app` packages. At launch, Vena checks for the running Spaceman app and reads Accessibility trust without requesting permission. The Spaceman warning takes priority even when access is granted. Relaunch Vena to refresh the status. It never enumerates or moves desktop windows.
+This build uses Blood's native `ui` and `ui.app` packages. At launch, Vena checks for the running Spaceman app and reads Accessibility trust without requesting permission. The Spaceman warning takes priority even when access is granted. Relaunch Vena to refresh the status. The preview never enumerates or moves desktop windows.
 
 Choose **Cycle focus**, **Grow**, then **Switch tab**. The second tile should keep focus and its 370-point width as Window 2 becomes Window 3. **Flip axis** starts an equal vertical split. **Shrink** reduces the focused tile by 50 points. **Reset** restores the original two columns. The sample display is fixed at 648 × 348 points.
+
+## Inspect the focused app
+
+Run `blood run vena.inspect.main` to count candidate windows in the focused app. The probe reads no titles and changes no permissions or frames. It counts standard, unminimized windows whose position and size are both writable. This is a preliminary filter. Passing it does not authorize arrangement.
+
+Exit 0 reports a count, including zero. Exit 2 means the process lacks Accessibility access. Exit 3 means the focused app or its windows were unavailable.
 
 ## Build a local macOS app
 
