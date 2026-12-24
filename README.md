@@ -42,3 +42,17 @@ The ad hoc signature is for local testing. The lockfile pins the official Blood 
 - `layout.blood` owns the two logical slots, their current window bindings and split geometry. It rejects stale and duplicate replacement IDs. Identifying a real tab change from macOS events is still pending.
 - `main.blood` handles the preview controls, renders planned sizes and displays the startup status. All window IDs are synthetic.
 - `startup.blood` queries `NSRunningApplication` for the `anomaly.spaceman` bundle and calls `AXIsProcessTrusted` through Blood FFI. This snapshot does not detect standalone agents or other window managers.
+
+## Replay two-window arrangement
+
+The replay uses synthetic observations and never contacts the window server.
+
+```sh
+blood run vena.replay.main
+blood run vena.replay.main -- refuse
+blood run vena.replay.main -- conflict
+```
+
+The default run verifies both requested frames. In `refuse`, the second window stays put and the first returns to its original frame. In `conflict`, another manager appears after the first request. The replay stops with exit code 1 and issues no further requests, including rollback.
+
+The transaction in `arrangement.blood` needs a fresh observation before each step. A future live adapter must check permissions and competing managers again each time. The preview's startup status alone cannot authorize a move.
