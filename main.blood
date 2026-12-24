@@ -88,8 +88,10 @@ fn on(mut p: Preview, move action: Action, mut _cmds: ui.Cmds<Action>) {
 }
 
 pub fn main() -> u8 {
+    let mode = provide { std.sys.Host } { launch_mode(std.os.args()) }
+    if mode == .Inspect { return vena.inspect.main() }
     let status = provide { Mac, Accessibility, std.sys.Host } {
-        startup(requests_accessibility(std.os.args()))
+        startup(mode == .RequestAccessibility)
     }
     provide { ui.WindowHost } { ui.app.run("Vena", 696.0, 528.0, Preview { status: status }, draw, on) }
 }

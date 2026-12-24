@@ -28,8 +28,14 @@ priv fn startup_status(spaceman: bool, trusted: bool) -> Startup {
     .Ready
 }
 
-fn requests_accessibility(args: Vec<str>) -> bool {
-    args.len() == 1 && args[0] == "--request-accessibility"
+@derive(Copy, Eq)
+enum Launch { Preview, RequestAccessibility, Inspect }
+
+fn launch_mode(args: Vec<str>) -> Launch {
+    if args.len() != 1 { return .Preview }
+    if args[0] == "--request-accessibility" { return .RequestAccessibility }
+    if args[0] == "--inspect" { return .Inspect }
+    .Preview
 }
 
 fn startup(prompt: bool) -> Startup needs { Mac, Accessibility, std.sys.Stdio } {
@@ -58,9 +64,15 @@ test "a running Spaceman takes precedence over Accessibility trust" {
     assert startup_status(false, true) == .Ready
 }
 
-test "only an explicit launch flag requests Accessibility" {
-    assert !requests_accessibility([])
-    assert !requests_accessibility(["--request"])
-    assert requests_accessibility(["--request-accessibility"])
-    assert !requests_accessibility(["other", "--request-accessibility"])
+test "only one exact flag changes preview behavior" {
+    assert launch_mode([]) == .Preview
+    assert launch_mode(["--request"]) == .Preview
+    assert launch_mode(["--inspect-all"]) == .Preview
+    assert launch_mode(["--request-accessibility"]) == .RequestAccessibility
+    assert launch_mode(["--inspect"]) == .Inspect
+}
+
+test "inspection and permission requests cannot be combined" {
+    assert launch_mode(["--inspect", "--request-accessibility"]) == .Preview
+    assert launch_mode(["--request-accessibility", "--inspect"]) == .Preview
 }
