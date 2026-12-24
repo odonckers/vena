@@ -1,0 +1,39 @@
+namespace vena
+
+@derive(Copy)
+@repr(transparent)
+priv struct Obj { priv raw: u64 }
+
+extern service Mac {
+    fn push_pool() -> Obj = "objc_autoreleasePoolPush"
+    fn pop_pool(pool: Obj) = "objc_autoreleasePoolPop"
+    @objc_class("NSString") fn string_class() -> Obj
+    @objc("stringWithUTF8String:") fn string(cls: Obj, text: std.ffi.CStr) -> Obj
+    @objc_class("NSRunningApplication") fn app_class() -> Obj
+    @objc("runningApplicationsWithBundleIdentifier:") fn apps(cls: Obj, bundle: Obj) -> Obj
+    @objc("count") fn count(apps: Obj) -> u64
+}
+
+@derive(Copy, Eq)
+enum Startup { SpacemanRunning, AccessibilityNeeded, Ready }
+
+priv fn startup_status(spaceman: bool, trusted: bool) -> Startup {
+    if spaceman { return .SpacemanRunning }
+    if !trusted { return .AccessibilityNeeded }
+    .Ready
+}
+
+fn startup() -> Startup needs { Mac, Accessibility } {
+    let pool = Mac.push_pool()
+    defer Mac.pop_pool(pool)
+    let bundle = Mac.string(Mac.string_class(), c"anomaly.spaceman")
+    let apps = Mac.apps(Mac.app_class(), bundle)
+    startup_status(Mac.count(apps) > 0, Accessibility.trusted() != 0)
+}
+
+test "a running Spaceman takes precedence over Accessibility trust" {
+    assert startup_status(true, true) == .SpacemanRunning
+    assert startup_status(true, false) == .SpacemanRunning
+    assert startup_status(false, false) == .AccessibilityNeeded
+    assert startup_status(false, true) == .Ready
+}

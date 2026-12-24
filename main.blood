@@ -10,7 +10,7 @@ enum Action { Focus, Grow, Shrink, Flip, Tab, Reset }
 @derive(Copy)
 struct Preview {
     workspace: Workspace = Workspace {}
-    trusted: bool
+    status: Startup
     next_window: u64 = 3
 }
 
@@ -53,8 +53,12 @@ fn draw(p: Preview, mut v: ui.View<Action>) {
     let heading = v.style(ui.Style { font: ui.Font { scale: 1.6, face: ui.FACE_USER } })
     v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root }) { mut v =>
         v.text("heading", "Workspace 1", heading)
-        let access = if p.trusted { "granted" } else { "not granted" }
-        v.text("status", "Preview only   /   Sample windows   /   Accessibility $access", ui.StyleId.none())
+        let status = match p.status {
+            .SpacemanRunning => "Spaceman running at launch"
+            .AccessibilityNeeded => "Accessibility not granted"
+            .Ready => "Accessibility granted"
+        }
+        v.text("status", "Preview only   /   Sample windows   /   $status", ui.StyleId.none())
         if plan(s, Frame { width: 648, height: 348 }, 8, 120) is .Some(pair) {
             if s.stacked {
                 v.col("stack", ui.Box { gap: 8.0 }) { mut v =>
@@ -84,12 +88,12 @@ fn on(mut p: Preview, move action: Action, mut _cmds: ui.Cmds<Action>) {
 }
 
 pub fn main() -> u8 {
-    let trusted = provide { Accessibility } { Accessibility.trusted() != 0 }
-    provide { ui.WindowHost } { ui.app.run("Vena", 696.0, 528.0, Preview { trusted: trusted }, draw, on) }
+    let status = provide { Mac, Accessibility } { startup() }
+    provide { ui.WindowHost } { ui.app.run("Vena", 696.0, 528.0, Preview { status: status }, draw, on) }
 }
 
 test "preview actions operate on the focused tile" {
-    let p = Preview { trusted: false }
+    let p = Preview { status: .SpacemanRunning }
     update(mut p, .Focus)
     update(mut p, .Grow)
     assert p.workspace.offset == -50

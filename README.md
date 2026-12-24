@@ -12,7 +12,7 @@ blood test
 blood run
 ```
 
-This build uses Blood's native `ui` and `ui.app` packages. It reads Accessibility trust at launch without requesting permission. It never enumerates or moves desktop windows.
+This build uses Blood's native `ui` and `ui.app` packages. At launch, Vena checks for the running Spaceman app and reads Accessibility trust without requesting permission. The Spaceman warning takes priority even when access is granted. Relaunch Vena to refresh the status. It never enumerates or moves desktop windows.
 
 Choose **Cycle focus**, **Grow**, then **Switch tab**. The second tile should keep focus and its 370-point width as Window 2 becomes Window 3. **Flip axis** starts an equal vertical split. **Shrink** reduces the focused tile by 50 points. **Reset** restores the original two columns. The sample display is fixed at 648 × 348 points.
 
@@ -34,4 +34,5 @@ The ad hoc signature is for local testing. The lockfile pins the official Blood 
 ## Implementation
 
 - `layout.blood` owns the two logical slots, their current window bindings and split geometry. It rejects stale and duplicate replacement IDs. Identifying a real tab change from macOS events is still pending.
-- `main.blood` handles the preview controls, renders planned sizes and calls `AXIsProcessTrusted` through Blood FFI. All other window IDs are synthetic.
+- `main.blood` handles the preview controls, renders planned sizes and displays the startup status. All window IDs are synthetic.
+- `startup.blood` queries `NSRunningApplication` for the `anomaly.spaceman` bundle and calls `AXIsProcessTrusted` through Blood FFI. This snapshot does not detect standalone agents or other window managers.
