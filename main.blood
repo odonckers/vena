@@ -1,0 +1,104 @@
+namespace vena
+
+extern service Accessibility {
+    fn trusted() -> u8 = "AXIsProcessTrusted"
+}
+
+@derive(Copy, Eq)
+enum Action { Focus, Grow, Shrink, Flip, Tab, Reset }
+
+@derive(Copy)
+struct Preview {
+    workspace: Workspace = Workspace {}
+    trusted: bool
+    next_window: u64 = 3
+}
+
+fn update(mut p: Preview, action: Action) {
+    let s = p.workspace
+    match action {
+        .Focus => s.second_focused = !s.second_focused
+        .Flip => {
+            s.stacked = !s.stacked
+            s.offset = 0
+        }
+        .Tab => {
+            let old = if s.second_focused { s.second_window } else { s.first_window }
+            if replace_window(mut s, old, p.next_window) { p.next_window += 1 }
+        }
+        .Reset => s = Workspace {}
+        _ => {
+            let delta: i64 = if (action == .Grow) == s.second_focused { -50 } else { 50 }
+            let limit: i64 = if s.stacked { 50 } else { 200 }
+            let next = s.offset + delta
+            if next >= -limit && next <= limit { s.offset = next }
+        }
+    }
+    p.workspace = s
+}
+
+fn tile(mut v: ui.View<Action>, key: str, frame: Frame, window: u64, active: bool) {
+    let bg = if active { ui.Color.srgb(25, 92, 87, 1.0) } else { ui.Color.srgb(44, 50, 64, 1.0) }
+    let style = v.style(ui.Style { bg: .Some(bg), radius: 12.0, pad: ui.Insets.all(14.0) })
+    v.col(key, ui.Box { w: .Fixed { pt: frame.width.to_f32() }, h: .Fixed { pt: frame.height.to_f32() }, gap: 6.0, style: style }) { mut v =>
+        v.text("id", "Window $window", ui.StyleId.none())
+        v.text("size", "${frame.width} × ${frame.height}", ui.StyleId.none())
+        if active { v.text("focus", "Focused", ui.StyleId.none()) }
+    }
+}
+
+fn draw(p: Preview, mut v: ui.View<Action>) {
+    let s = p.workspace
+    let root = v.style(ui.Style { bg: .Some(ui.Theme.dark().bg), pad: ui.Insets.all(24.0) })
+    let heading = v.style(ui.Style { font: ui.Font { scale: 1.6, face: ui.FACE_USER } })
+    v.col("root", ui.Box { h: .Fill, gap: 14.0, style: root }) { mut v =>
+        v.text("heading", "Workspace 1", heading)
+        let access = if p.trusted { "granted" } else { "not granted" }
+        v.text("status", "Preview only   /   Sample windows   /   Accessibility $access", ui.StyleId.none())
+        if plan(s, Frame { width: 648, height: 348 }, 8, 120) is .Some(pair) {
+            if s.stacked {
+                v.col("stack", ui.Box { gap: 8.0 }) { mut v =>
+                    tile(mut v, "first", pair.first, s.first_window, !s.second_focused)
+                    tile(mut v, "second", pair.second, s.second_window, s.second_focused)
+                }
+            } else {
+                v.row("columns", ui.Box { gap: 8.0 }) { mut v =>
+                    tile(mut v, "first", pair.first, s.first_window, !s.second_focused)
+                    tile(mut v, "second", pair.second, s.second_window, s.second_focused)
+                }
+            }
+        }
+        v.row("actions", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("focus", "Cycle focus", .Focus)
+            v.button("shrink", "Shrink", .Shrink)
+            v.button("grow", "Grow", .Grow)
+            v.button("flip", "Flip axis", .Flip)
+            v.button("tab", "Switch tab", .Tab)
+            v.button("reset", "Reset", .Reset)
+        }
+    }
+}
+
+fn on(mut p: Preview, move action: Action, mut _cmds: ui.Cmds<Action>) {
+    update(mut p, action)
+}
+
+pub fn main() -> u8 {
+    let trusted = provide { Accessibility } { Accessibility.trusted() != 0 }
+    provide { ui.WindowHost } { ui.app.run("Vena", 696.0, 528.0, Preview { trusted: trusted }, draw, on) }
+}
+
+test "preview actions operate on the focused tile" {
+    let p = Preview { trusted: false }
+    update(mut p, .Focus)
+    update(mut p, .Grow)
+    assert p.workspace.offset == -50
+    update(mut p, .Tab)
+    assert p.workspace.second_window == 3
+    update(mut p, .Flip)
+    assert p.workspace.stacked && p.workspace.offset == 0
+    update(mut p, .Shrink)
+    assert p.workspace.offset == 50
+    update(mut p, .Reset)
+    assert !p.workspace.stacked && p.workspace.first_window == 1
+}

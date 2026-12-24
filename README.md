@@ -1,2 +1,37 @@
-# vena
-A Blood rewrite of anomalyco/spaceman, a tiling window manager for macOS.
+# Vena
+
+Vena is a [Blood](https://blood-lang.org/) rewrite of [Spaceman](https://github.com/anomalyco/spaceman) for Apple silicon Macs. [Issue #1](https://github.com/odonckers/vena/issues/1) tracks the port.
+
+## Try the preview
+
+Use Blood 0.0.22 and Xcode Command Line Tools 16.3 or newer. With Blood on your PATH, run the following from the checkout.
+
+```sh
+blood pkg fetch
+blood test
+blood run
+```
+
+This build uses Blood's native `ui` and `ui.app` packages. It reads Accessibility trust at launch without requesting permission. It never enumerates or moves desktop windows.
+
+Choose **Cycle focus**, **Grow**, then **Switch tab**. The second tile should keep focus and its 370-point width as Window 2 becomes Window 3. **Flip axis** starts an equal vertical split. **Shrink** reduces the focused tile by 50 points. **Reset** restores the original two columns. The sample display is fixed at 648 × 348 points.
+
+## Build a local macOS app
+
+```sh
+blood check
+blood lint
+blood build
+mkdir -p build/Vena.app/Contents/MacOS
+cp Info.plist build/Vena.app/Contents/
+cp vena build/Vena.app/Contents/MacOS/
+codesign --force --sign - build/Vena.app
+open build/Vena.app
+```
+
+The ad hoc signature is for local testing. The lockfile pins the official Blood packages. Blood 0.0.22 has no formatter.
+
+## Implementation
+
+- `layout.blood` owns the two logical slots, their current window bindings and split geometry. It rejects stale and duplicate replacement IDs. Identifying a real tab change from macOS events is still pending.
+- `main.blood` handles the preview controls, renders planned sizes and calls `AXIsProcessTrusted` through Blood FFI. All other window IDs are synthetic.
