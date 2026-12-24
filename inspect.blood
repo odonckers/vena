@@ -1,0 +1,100 @@
+namespace vena.inspect
+
+@derive(Copy)
+@repr(C)
+struct Attribute { value: u64 = 0 }
+
+@derive(Copy)
+@repr(C)
+struct Flag { value: u8 = 0 }
+
+extern service WindowQuery {
+    fn system() -> u64 = "AXUIElementCreateSystemWide"
+    fn copy(element: u64, name: u64, mut result: Attribute) -> i32 = "AXUIElementCopyAttributeValue"
+    fn settable(element: u64, name: u64, mut result: Flag) -> i32 = "AXUIElementIsAttributeSettable"
+    fn element_type() -> u64 = "AXUIElementGetTypeID"
+    fn string(allocator: u64, name: std.ffi.CStr, encoding: u32) -> u64 = "CFStringCreateWithCString"
+    fn type_id(value: u64) -> u64 = "CFGetTypeID"
+    fn array_type() -> u64 = "CFArrayGetTypeID"
+    fn count(array: u64) -> i64 = "CFArrayGetCount"
+    fn at(array: u64, index: i64) -> u64 = "CFArrayGetValueAtIndex"
+    fn boolean_type() -> u64 = "CFBooleanGetTypeID"
+    fn boolean(value: u64) -> u8 = "CFBooleanGetValue"
+    fn equal(left: u64, right: u64) -> u8 = "CFEqual"
+    fn release(value: u64) = "CFRelease"
+}
+
+fn attribute(element: u64, key: std.ffi.CStr) -> Option<u64> needs { WindowQuery } {
+    let name = WindowQuery.string(0, key, 0x08000100)
+    if name == 0 { return .None }
+    defer WindowQuery.release(name)
+    let result = Attribute {}
+    if WindowQuery.copy(element, name, mut result) != 0 || result.value == 0 { return .None }
+    .Some(result.value)
+}
+
+fn writable(element: u64, key: std.ffi.CStr) -> bool needs { WindowQuery } {
+    let name = WindowQuery.string(0, key, 0x08000100)
+    if name == 0 { return false }
+    defer WindowQuery.release(name)
+    let flag = Flag {}
+    WindowQuery.settable(element, name, mut flag) == 0 && flag.value != 0
+}
+
+fn eligible(window: u64, standard: u64) -> bool needs { WindowQuery } {
+    if window == 0 || WindowQuery.type_id(window) != WindowQuery.element_type() { return false }
+    let .Some(role) = attribute(window, c"AXSubrole") else { return false }
+    defer WindowQuery.release(role)
+    if WindowQuery.equal(role, standard) == 0 { return false }
+    let .Some(minimized) = attribute(window, c"AXMinimized") else { return false }
+    defer WindowQuery.release(minimized)
+    WindowQuery.type_id(minimized) == WindowQuery.boolean_type() &&
+        WindowQuery.boolean(minimized) == 0 &&
+        writable(window, c"AXPosition") && writable(window, c"AXSize")
+}
+
+fn focused_count() -> Option<u64> needs { WindowQuery } {
+    let system = WindowQuery.system()
+    if system == 0 { return .None }
+    defer WindowQuery.release(system)
+    let .Some(app) = attribute(system, c"AXFocusedApplication") else { return .None }
+    defer WindowQuery.release(app)
+    if WindowQuery.type_id(app) != WindowQuery.element_type() { return .None }
+    let .Some(windows) = attribute(app, c"AXWindows") else { return .None }
+    defer WindowQuery.release(windows)
+    if WindowQuery.type_id(windows) != WindowQuery.array_type() { return .None }
+    let standard = WindowQuery.string(0, c"AXStandardWindow", 0x08000100)
+    if standard == 0 { return .None }
+    defer WindowQuery.release(standard)
+    let total = WindowQuery.count(windows)
+    let count: u64 = 0
+    for index in 0..total {
+        if eligible(WindowQuery.at(windows, index), standard) { count += 1 }
+    }
+    .Some(count)
+}
+
+pub fn main() -> u8 {
+    provide { vena.Accessibility, WindowQuery, std.sys.Host } {
+        if vena.Accessibility.trusted() == 0 {
+            std.sys.Stdio.write_out("Accessibility access not granted. No windows inspected.\n") ?? ()
+            return 2
+        }
+        let .Some(n) = focused_count() else {
+            std.sys.Stdio.write_out("Focused application unavailable.\n") ?? ()
+            return 3
+        }
+        std.sys.Stdio.write_out("Eligible windows in focused application: $n\n") ?? ()
+        0
+    }
+}
+
+test "null and non-element values never qualify as windows" {
+    provide { WindowQuery } {
+        let standard = WindowQuery.string(0, c"AXStandardWindow", 0x08000100)
+        assert standard != 0
+        defer WindowQuery.release(standard)
+        assert !eligible(0, standard)
+        assert !eligible(standard, standard)
+    }
+}
