@@ -4,6 +4,7 @@ Package {
     entry: "vena.main"
     ffi: Ffi {
         symbols: [
+            "AXIsProcessTrustedWithOptions", "NSNumber", "numberWithBool:", "NSDictionary", "dictionaryWithObject:forKey:",
             "AXIsProcessTrusted", "AXUIElementCreateSystemWide", "AXUIElementCopyAttributeValue",
             "AXUIElementIsAttributeSettable", "AXUIElementGetTypeID", "CFStringCreateWithCString",
             "CFGetTypeID", "CFArrayGetTypeID", "CFArrayGetCount", "CFArrayGetValueAtIndex",
